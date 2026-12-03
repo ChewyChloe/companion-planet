@@ -106,22 +106,3 @@
   white-space: nowrap;
   pointer-events: none;
 }
-
-.search-window-fallback {
-  position: absolute;
-  top: 78%;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 14px;
-  width: max-content;
-  max-width: calc(100% - 32px);
-  padding: .5rem .9rem;
-  border-radius: 16px;
-  background: #302745f5;
-  color: #fff4fa;
-  font-size: .9rem;
-}
-.search-window-fallback a { color: #f2daf9; overflow-wrap: anywhere; }

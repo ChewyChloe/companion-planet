@@ -19,11 +19,25 @@ export interface TimerSettings {
   sound: boolean;
   volume: number;
   desktopNotifications: boolean;
+  /** Desktop (Windows) only: ask before continuing when focus wanders off the allowed programs. */
+  appGuard: boolean;
+  /** Lower-case executable names, e.g. "code.exe". Empty means the allow-list never asks. */
+  allowedApps: string[];
 }
 export const defaultTimerSettings: TimerSettings = {
   focusMinutes: 25, shortMinutes: 5, longMinutes: 15, longEvery: 4,
   autoStart: false, sound: true, volume: .55, desktopNotifications: false,
+  appGuard: true, allowedApps: [],
 };
+export const appNamePattern = /^[\w .()+-]{1,80}\.exe$/i;
+export const maxAllowedApps = 50;
+export function normalizeAllowedApps(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((item): item is string => typeof item === "string" && appNamePattern.test(item.trim()))
+    .map(item => item.trim().toLowerCase()))].slice(0, maxAllowedApps);
+}
+/** "code.exe" → "code", for display. */
+export const appLabel = (exe: string) => exe.replace(/\.exe$/i, "");
 export interface Timer {
   phase: Phase;
   running: boolean;
@@ -37,6 +51,56 @@ export interface Timer {
   breakKind?: BreakKind;
 }
 export interface FocusRecord { id: string; day: string; milliseconds: number }
+export interface SearchSource { title: string; url: string }
+export type AnswerBy = "ai" | "search";
+/**
+ * Something the user asked the companion to look up: answered (with sources) or,
+ * when search was unavailable, still waiting to be looked up.
+ */
+export interface DeferredQuery {
+  id: string;
+  text: string;
+  at: number;
+  answer?: string;
+  answerBy?: AnswerBy;
+  sources?: SearchSource[];
+}
+export const maxDeferredQueries = 50;
+export const maxDeferredLength = 200;
+export const maxStoredSources = 5;
+export function webUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2000) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+export function restoreSources(value: unknown): SearchSource[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap(item => {
+    const url = webUrl(item?.url);
+    if (!url) return [];
+    const title = typeof item.title === "string" && item.title.trim() ? item.title.trim().slice(0, 160) : new URL(url).hostname;
+    return [{ title, url }];
+  }).slice(0, maxStoredSources);
+}
+export function restoreDeferred(value: unknown): DeferredQuery[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is DeferredQuery =>
+    !!item && typeof item === "object" && typeof item.id === "string"
+    && typeof item.text === "string" && item.text.trim().length > 0 && item.text.length <= maxDeferredLength
+    && Number.isFinite(item.at),
+  ).slice(-maxDeferredQueries).map(({ id, text, answer, answerBy, sources, at }) => {
+    const entry: DeferredQuery = { id, text, at };
+    if (typeof answer === "string" && answer) entry.answer = answer.slice(0, 600);
+    if (answerBy === "ai" || answerBy === "search") entry.answerBy = answerBy;
+    const restored = restoreSources(sources);
+    if (restored.length) entry.sources = restored;
+    return entry;
+  });
+}
 export const initialTimer: Timer = {
   phase: "idle",
   running: false,
@@ -62,6 +126,8 @@ export function normalizeTimerSettings(value: Partial<TimerSettings>): TimerSett
     sound: value.sound !== false,
     volume: Number.isFinite(value.volume) ? Math.max(0, Math.min(1, value.volume!)) : .55,
     desktopNotifications: value.desktopNotifications === true,
+    appGuard: value.appGuard !== false,
+    allowedApps: normalizeAllowedApps(value.allowedApps),
   };
 }
 export function stageLength(timer: Timer, settings: TimerSettings) {

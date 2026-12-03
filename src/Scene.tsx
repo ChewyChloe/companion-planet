@@ -552,12 +552,14 @@ export default function Scene({
   reduced,
   speech = "",
   pickerOpen = false,
+  onAsk,
 }: {
   pet: boolean;
   onClick: () => void;
   reduced: boolean;
   speech?: string;
   pickerOpen?: boolean;
+  onAsk: (query: string) => void;
 }) {
   const [lost, setLost] = ReactUseState(false);
   const [canvasAttempt, setCanvasAttempt] = ReactUseState(0);
@@ -690,7 +692,7 @@ export default function Scene({
           )}
         </nav>
       )}
-      {!pet && <SearchOverlay state={search} trigger={searchTrigger} dialog={searchOverlay} />}
+      {!pet && <SearchOverlay state={search} trigger={searchTrigger} dialog={searchOverlay} onAsk={onAsk} />}
       {speech && (
         <div className="scene-speech">
           <div className="character-speech" role="note" aria-live="polite">

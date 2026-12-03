@@ -2,9 +2,9 @@ import type { TapMood } from "./tap-dialogue";
 import { planetFor, type PlanetId } from "./planets";
 import { create } from "zustand";
 import {
-  addFocusRecord, defaultTimerSettings, editStage, initialTimer, nextStage,
+  addFocusRecord, defaultTimerSettings, maxDeferredLength, maxDeferredQueries, restoreDeferred, restoreSources, editStage, initialTimer, nextStage,
   normalizeTimerSettings, resetStage, restoreTimer, resume, tick,
-  type Timer, type Action, type FocusRecord, type TimerSettings,
+  type Timer, type Action, type AnswerBy, type DeferredQuery, type SearchSource, type FocusRecord, type TimerSettings,
 } from "./domain";
 import { companionAvailable, type CompanionId } from "./companions";
 type WorldMemory = Partial<
@@ -32,6 +32,12 @@ interface State {
   reduced: boolean;
   timerSettings: TimerSettings;
   focusRecords: FocusRecord[];
+  deferredQueries: DeferredQuery[];
+  addDeferred: (text: string) => string | null;
+  /** Saves a finished search; `replaceId` updates an item that was waiting to be looked up. */
+  recordSearch: (text: string, result: { answer: string | null; answerBy: AnswerBy | null; sources: SearchSource[] },
+    replaceId?: string) => string | null;
+  removeDeferred: (id: string) => void;
   updateTimerSettings: (changes: Partial<TimerSettings>) => void;
   editTimer: (milliseconds: number) => void;
   advanceTimer: (now: number) => Timer | null;
@@ -47,6 +53,7 @@ interface State {
   react: (a: Action, mood?: TapMood) => void;
   clear: () => void;
 }
+const newDeferredId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const key = "companion-planet-v1";
 function read() {
   try {
@@ -124,6 +131,28 @@ export const useWorld = create<State>((set, get) => ({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches),
   timerSettings: settings,
   focusRecords: recoveredRecords,
+  deferredQueries: restoreDeferred(saved.deferredQueries),
+  addDeferred: (text) => {
+    const clean = text.trim().slice(0, maxDeferredLength);
+    if (!clean) return null;
+    const id = newDeferredId();
+    set(s => ({ deferredQueries: [...s.deferredQueries, { id, text: clean, at: Date.now() }].slice(-maxDeferredQueries) }));
+    return id;
+  },
+  recordSearch: (text, { answer, answerBy, sources }, replaceId) => {
+    const clean = text.trim().slice(0, maxDeferredLength);
+    if (!clean) return null;
+    const entry: DeferredQuery = { id: replaceId ?? newDeferredId(), text: clean, at: Date.now() };
+    if (answer) entry.answer = answer.slice(0, 600);
+    if (answer && answerBy) entry.answerBy = answerBy;
+    const kept = restoreSources(sources);
+    if (kept.length) entry.sources = kept;
+    set(s => ({
+      deferredQueries: [...s.deferredQueries.filter(item => item.id !== entry.id), entry].slice(-maxDeferredQueries),
+    }));
+    return entry.id;
+  },
+  removeDeferred: (id) => set(s => ({ deferredQueries: s.deferredQueries.filter(item => item.id !== id) })),
   updateTimerSettings: (changes) => set(s => {
     const timerSettings = normalizeTimerSettings({ ...s.timerSettings, ...changes });
     const timer = s.timer.running || s.timer.started || s.timer.custom ? s.timer : resetStage(s.timer, timerSettings);
@@ -181,6 +210,7 @@ export const useWorld = create<State>((set, get) => ({
       reduced: false,
       timerSettings: { ...defaultTimerSettings },
       focusRecords: [],
+      deferredQueries: [],
       timerGesture: null,
       reaction: null,
       reactionUntil: 0,
@@ -197,11 +227,13 @@ useWorld.subscribe((s, previous) => {
     s.night !== previous.night ||
     s.silent !== previous.silent ||
     s.reduced !== previous.reduced ||
-    s.timerSettings !== previous.timerSettings;
+    s.timerSettings !== previous.timerSettings ||
+    s.deferredQueries !== previous.deferredQueries;
   const timerChanged =
     s.timer.running !== previous.timer.running ||
     s.timer.deadline !== previous.timer.deadline;
-  if (!preferenceChanged && s.timer === previous.timer && s.focusRecords === previous.focusRecords) return;
+  if (!preferenceChanged && s.timer === previous.timer && s.focusRecords === previous.focusRecords
+    && s.deferredQueries === previous.deferredQueries) return;
   if (
     s.timer.running &&
     !preferenceChanged &&
@@ -227,6 +259,7 @@ function persist(s: State) {
         reduced: s.reduced,
         timerSettings: s.timerSettings,
         focusRecords: s.focusRecords,
+        deferredQueries: s.deferredQueries,
       }),
     );
   } catch {

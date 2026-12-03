@@ -63,7 +63,7 @@ export function urgent(text) {
   return selfHarm.test(text) || immediateDanger.test(text);
 }
 
-function safetyReply(text) {
+export function safetyReply(text) {
   return {
     reply_text: selfHarm.test(text)
       ? "你的安全最重要。如果你可能立即傷害自己，請先遠離危險物品，聯絡身邊可信任的人。若你可能會立即採取行動，請聯絡當地緊急服務，在台灣可撥 119。也可以撥 1925 安心專線找真人聊聊。"

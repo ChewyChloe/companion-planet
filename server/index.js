@@ -2,7 +2,9 @@ import express from "express";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { getReply } from "./dialogue.js";
+import { getReply, summarizeSources, urgent } from "./dialogue.js";
+import { maxSearchQuery, searchWeb } from "./search.js";
+import { safetyReply } from "../shared/dialogue.js";
 import { loopbackHosts, localOrigins } from "./access.js";
 export async function startServer({
   port = Number(process.env.PORT) || 3001,
@@ -12,6 +14,10 @@ export async function startServer({
   desktopToken = "",
   enableProvider = true,
   allowedOrigins = /** @type {string[]} */ ([]),
+  // A function, so the desktop app can read a key the user saves after startup.
+  searchKey = () => process.env.SEARCH_API_KEY || "",
+  searchFetcher = /** @type {any} */ (undefined),
+  llmFetcher = /** @type {any} */ (undefined),
 } = {}) {
   const app = express();
   app.disable("x-powered-by");
@@ -43,6 +49,17 @@ export async function startServer({
       if (now - value.at > 60_000) calls.delete(key);
   }, 60_000);
   sweep.unref();
+  const limited = (req) => {
+    const ip = req.ip;
+    const now = Date.now();
+    const old = calls.get(ip);
+    const count =
+      old && now - old.at < 60_000
+        ? { at: old.at, count: old.count + 1 }
+        : { at: now, count: 1 };
+    calls.set(ip, count);
+    return count.count > 20;
+  };
   app.get("/api/health", (_req, res) =>
     res.json({ ok: true, provider: enableProvider && process.env.LLM_API_KEY ? "llm" : "mock" }),
   );
@@ -67,15 +84,7 @@ export async function startServer({
       )
     )
       return res.status(400).json({ error: "Invalid input" });
-    const ip = req.ip;
-    const now = Date.now();
-    const old = calls.get(ip);
-    const count =
-      old && now - old.at < 60_000
-        ? { at: old.at, count: old.count + 1 }
-        : { at: now, count: 1 };
-    calls.set(ip, count);
-    if (count.count > 20) return res.status(429).json({ error: "請稍候再試" });
+    if (limited(req)) return res.status(429).json({ error: "請稍候再試" });
     res.json(
       await getReply({
         message: message.trim(),
@@ -85,6 +94,30 @@ export async function startServer({
         companionId,
       }, enableProvider ? undefined : { apiKey: "" }),
     );
+  });
+  app.post("/api/search", async (req, res) => {
+    const { query } = req.body || {};
+    if (typeof query !== "string" || !query.trim() || query.length > maxSearchQuery)
+      return res.status(400).json({ error: "Invalid input" });
+    if (limited(req)) return res.status(429).json({ error: "請稍候再試" });
+    const text = query.trim();
+    if (urgent(text))
+      return res.json({ status: "safety", answer: safetyReply(text).reply_text, answerBy: null, sources: [] });
+    const key = searchKey();
+    if (!key) return res.json({ status: "unavailable", reason: "no_key" });
+    const llm = enableProvider && process.env.LLM_API_KEY;
+    const found = await searchWeb(text, { key, fetcher: searchFetcher });
+    if (!found.ok) return res.json({ status: "unavailable", reason: found.reason });
+    const summary = llm
+      ? await summarizeSources(text, found.sources, llmFetcher ? { fetcher: llmFetcher } : undefined)
+      : null;
+    const answer = summary ?? found.answer;
+    res.json({
+      status: "ok",
+      answer,
+      answerBy: summary ? "ai" : answer ? "search" : null,
+      sources: found.sources,
+    });
   });
   if (staticFiles) {
     // GLTFLoader fetches embedded images through local blob URLs (ImageBitmapLoader).

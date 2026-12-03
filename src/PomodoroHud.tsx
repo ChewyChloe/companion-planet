@@ -1,6 +1,8 @@
 import { useId, useRef, useState, type CSSProperties, type RefObject } from "react";
-import { dailyFocus, formatTimerPart, localDay } from "./domain";
+import { appLabel, dailyFocus, formatTimerPart, localDay } from "./domain";
+import { AppGuardSetting } from "./AppGuardSetting";
 import { Icon } from "./Icon";
+import { SearchKeySetting } from "./SearchKeySetting";
 import { useWorld } from "./store";
 import { TimerInput } from "./TimerInput";
 
@@ -13,7 +15,7 @@ const durationFields = [
 
 function TimerSwitch({ label, icon, checked, onChange }: {
   label: string;
-  icon: "bolt" | "bell" | "monitor";
+  icon: "bolt" | "bell" | "monitor" | "leaf";
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
@@ -27,9 +29,12 @@ function TimerSwitch({ label, icon, checked, onChange }: {
   );
 }
 
-export function PomodoroHud({ onCommand, previewSound, clockPet }: {
+export function PomodoroHud({ onCommand, previewSound, onOpenDeferred, onOpenAllowList, guardSupported = false, clockPet }: {
   onCommand: (command: Command) => void;
   previewSound: () => void;
+  onOpenDeferred: () => void;
+  onOpenAllowList?: () => void;
+  guardSupported?: boolean;
   clockPet?: { open: () => Promise<void>; trigger: RefObject<HTMLButtonElement | null> };
 }) {
   const state = useWorld();
@@ -52,6 +57,9 @@ export function PomodoroHud({ onCommand, previewSound, clockPet }: {
   const days = dailyFocus(state.focusRecords);
   const today = days.get(localDay(Date.now())) ?? { count: 0, minutes: 0 };
   const totalMinutes = [...days.values()].reduce((total, day) => total + day.minutes, 0);
+  // Before a focus stage starts, show which programs will count as studying.
+  const guardSummary = guardSupported && settings.appGuard && !timer.running && timer.phase !== "break";
+  const allowedNames = settings.allowedApps.map(appLabel);
 
   const toggleDesktop = async (enabled: boolean) => {
     if (!enabled) {
@@ -83,6 +91,14 @@ export function PomodoroHud({ onCommand, previewSound, clockPet }: {
           </button>
         )}
       </div>
+      {guardSummary && (
+        <p className="app-guard-summary">
+          <span>{allowedNames.length
+            ? `白名單：${allowedNames.slice(0, 3).join("、")}${allowedNames.length > 3 ? `…等 ${allowedNames.length} 個` : ""}`
+            : "白名單是空的，這段不會提醒"}</span>
+          <button type="button" onClick={() => onOpenAllowList?.()}>{allowedNames.length ? "修改" : "設定"}</button>
+        </p>
+      )}
       <div className="timer-buttons">
         <button className="round-control control-tooltip" aria-label={label} data-tooltip={label}
           onClick={() => onCommand(timer.running ? "pause" : "start")}>
@@ -167,6 +183,15 @@ export function PomodoroHud({ onCommand, previewSound, clockPet }: {
             <TimerSwitch label="桌面通知" icon="monitor" checked={settings.desktopNotifications}
               onChange={enabled => void toggleDesktop(enabled)} />
             {notificationFeedback && <p className="clock-feedback" aria-live="polite">{notificationFeedback}</p>}
+            <AppGuardSetting supported={guardSupported} />
+            <SearchKeySetting />
+            <div className="pomodoro-deferred">
+              <Icon name="star" />
+              <span>待查清單 · {state.deferredQueries.length} 件</span>
+              <button type="button" className="clock-pill" onClick={() => { closeSettings(); onOpenDeferred(); }}>
+                <Icon name="star" />查看
+              </button>
+            </div>
             <div className="pomodoro-records">
               <div className="clock-record-today">
                 <span className="clock-record-icon"><Icon name="star" /></span>

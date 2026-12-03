@@ -26,7 +26,8 @@ type Name =
   | "move"
   | "hand"
   | "leaf"
-  | "check";
+  | "check"
+  | "search";
 const paths: Record<Name, string[]> = {
   orbit: [
     "M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0",
@@ -54,6 +55,7 @@ const paths: Record<Name, string[]> = {
     "M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2",
   ],
   arrow: ["M4 12h16m-6-6 6 6-6 6"],
+  search: ["M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14", "m16 16 4.5 4.5"],
   pause: ["M8 5v14M16 5v14"],
   play: ["m8 5 11 7-11 7Z"],
   reset: ["M4 10a8 8 0 1 1 1 7", "M4 4v6h6"],
