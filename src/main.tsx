@@ -12,12 +12,16 @@ import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { ClockPet } from "./pip/ClockPet";
 import { CompanionSearchPanel, type SearchPanelMode, type SearchRequest } from "./CompanionSearchPanel";
+import { GuardPrompt } from "./GuardPrompt";
+import { AllowListCard } from "./AllowListCard";
+import { useAppGuardSupport } from "./AppGuardSetting";
 import { useClockPet } from "./pip/useClockPet";
 import "./pip/clock-pet.css";
 import Scene from "./Scene";
 import { useWorld } from "./store";
 import {
   allowedAction,
+  appLabel,
   type Action,
   type Timer,
 } from "./domain";
@@ -36,6 +40,9 @@ declare global {
       openExternal: (url: string) => void;
       searchKey: (action: "status" | "save" | "clear", value?: string) =>
         Promise<{ configured: boolean; managed: "app" | "env"; saved: boolean } | null>;
+      setAppGuard: (active: boolean, allowed?: string[]) => void;
+      openApps: () => Promise<{ supported: boolean; apps: string[] } | null>;
+      onOffList: (listener: (detail: { exe: string }) => void) => () => void;
     };
   }
 }
@@ -155,6 +162,9 @@ function App() {
   const [chat, setChat] = useState(false);
   const [searchPanel, setSearchPanel] = useState<SearchPanelMode | null>(null);
   const [searchRequest, setSearchRequest] = useState<SearchRequest | null>(null);
+  const [guardPrompt, setGuardPrompt] = useState<{ exe: string } | null>(null);
+  const [allowListOpen, setAllowListOpen] = useState(false);
+  const guardSupported = useAppGuardSupport();
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -162,6 +172,7 @@ function App() {
         setSpeech("");
         setChat(false);
         setSearchPanel(null);
+        setAllowListOpen(false);
       }
     };
     window.addEventListener("keydown", close);
@@ -244,6 +255,7 @@ function App() {
   const openSearch = (next: SearchPanelMode) => {
     setChat(false);
     setPicker(false);
+    setAllowListOpen(false);
     setSearchPanel(current => current === next ? null : next);
   };
   const askFromPlanet = (query: string) => {
@@ -251,6 +263,36 @@ function App() {
     setSearchPanel("ask");
     setSearchRequest({ query });
   };
+  // App allow-list: watched only while a focus stage is actually running.
+  const guarding = state.timer.phase === "focus" && state.timer.running
+    && state.timerSettings.appGuard && state.timerSettings.allowedApps.length > 0;
+  const allowedApps = state.timerSettings.allowedApps;
+  useEffect(() => {
+    if (!window.desktop) return;
+    window.desktop.setAppGuard(guarding, allowedApps);
+    return () => window.desktop?.setAppGuard(false);
+  }, [guarding, allowedApps]);
+  useEffect(() => {
+    // Any other way of resuming or resetting the timer answers the question.
+    if (state.timer.running || !state.timer.started) setGuardPrompt(null);
+  }, [state.timer.running, state.timer.started]);
+  const offList = useRef<(exe: string) => void>(() => {});
+  offList.current = (exe: string) => {
+    timerCommand("pause");
+    setChat(false);
+    setSearchPanel(null);
+    setPicker(false);
+    setPet(true);
+    setGuardPrompt({ exe });
+    const latest = useWorld.getState();
+    const name = appLabel(exe);
+    const lines = ["怎麼了？", "是要休息一下嗎？", ...(name ? [`跑去 ${name} 了？`] : [])];
+    if (!latest.silent) {
+      showSpeech(lines[Math.floor(Math.random() * lines.length)]);
+      latest.react("approach");
+    }
+  };
+  useEffect(() => window.desktop?.onOffList(({ exe }) => offList.current(exe)), []);
   const lastAmbient = useRef(-1);
   useEffect(() => {
     if (state.silent || state.timer.phase !== "idle" || state.companionId !== "nebula" || picker || chat || pet) return;
@@ -419,6 +461,8 @@ function App() {
       {(!pet || !window.desktop) && (
         <PomodoroHud onCommand={timerCommand} previewSound={previewTimerSound}
           onOpenDeferred={() => { setChat(false); setSearchPanel("review"); }}
+          guardSupported={guardSupported}
+          onOpenAllowList={() => { setChat(false); setSearchPanel(null); setPicker(false); setAllowListOpen(true); }}
           clockPet={!window.desktop && !pet ? clockPet : undefined} />
       )}
       {clockPet.host && createPortal(
@@ -528,7 +572,7 @@ function App() {
             </button>
             <button
               className="round-control control-tooltip dock-tooltip"
-              onClick={() => setPicker(!picker)}
+              onClick={() => { setAllowListOpen(false); setPicker(!picker); }}
               aria-label="更換角色"
               aria-expanded={picker}
               data-tooltip="更換角色"
@@ -608,10 +652,24 @@ function App() {
           aria-label={`和${selected.name}說說話`}
           data-tooltip={`和${selected.name}說說話`}
           aria-expanded={chat}
-          onClick={() => { setSearchPanel(null); setChat(!chat); }}
+          onClick={() => { setSearchPanel(null); setAllowListOpen(false); setChat(!chat); }}
         >
           <Icon name="chat" />
         </button>
+      )}
+      {window.desktop && guardSupported && !pet && state.timerSettings.appGuard && !chat && !searchPanel && (
+        <AllowListCard open={allowListOpen} onToggle={() => setAllowListOpen(open => !open)} />
+      )}
+      {guardPrompt && (
+        <GuardPrompt exe={guardPrompt.exe} companionName={selected.name}
+          onResume={() => { setGuardPrompt(null); timerCommand("start"); }}
+          onBreak={() => { setGuardPrompt(null); begin("break"); }}
+          onAllow={() => {
+            const latest = useWorld.getState();
+            latest.updateTimerSettings({ allowedApps: [...latest.timerSettings.allowedApps, guardPrompt.exe] });
+            setGuardPrompt(null);
+            timerCommand("start");
+          }} />
       )}
       {searchPanel && (
         <CompanionSearchPanel mode={searchPanel} companionName={selected.name} request={searchRequest}

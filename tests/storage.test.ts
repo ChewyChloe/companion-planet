@@ -81,6 +81,11 @@ it("keeps the search record across reloads, bounded, validated and cleared with 
     expect(useWorld.getState().deferredQueries).toEqual([{ id: "ok", text: "導數定義", at: 1 }]);
     // The removed detection switch is dropped from old saved settings.
     expect(useWorld.getState().timerSettings).not.toHaveProperty("distractionGuard");
+    expect(useWorld.getState().timerSettings).toMatchObject({ appGuard: true, allowedApps: [] });
+    useWorld.getState().updateTimerSettings({ allowedApps: ["Code.exe", "code.exe", "bad", "AcroRd32.exe"] });
+    expect(JSON.parse(memory.get(key)!).timerSettings.allowedApps).toEqual(["code.exe", "acrord32.exe"]);
+    useWorld.getState().updateTimerSettings({ appGuard: false });
+    expect(JSON.parse(memory.get(key)!).timerSettings.appGuard).toBe(false);
     expect(useWorld.getState().addDeferred("   ")).toBeNull();
     const waiting = useWorld.getState().addDeferred(`  ${"微".repeat(250)}  `)!;
     const id = useWorld.getState().recordSearch("微積分", {

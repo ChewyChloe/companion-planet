@@ -85,16 +85,69 @@ test("desktop shares state, transparent topmost pet switches back and quits", as
     await page.getByRole("button", { name: "星球鐘設定與紀錄" }).click();
     await expect(page.getByRole("region", { name: "計時設定與紀錄" })).toBeVisible();
     await expect(page.getByRole("checkbox", { name: "分心偵測" })).toHaveCount(0);
+    // Without the Windows foreground reader, the app allow-list is not offered at all.
+    expect(await page.evaluate(() => window.desktop!.openApps())).toEqual({ supported: false, apps: [] });
+    await expect(page.getByRole("group", { name: "應用白名單" })).toHaveCount(0);
     await expect(page.getByRole("group", { name: "搜尋金鑰" })).toContainText("未設定");
     await page.getByRole("button", { name: "查看" }).click();
     const list = page.getByRole("region", { name: "待查清單" });
     await expect(list.getByText("導數的定義")).toBeVisible();
     await expect(list.getByRole("button", { name: "再查一次「導數的定義」" })).toBeVisible();
     await list.getByRole("button", { name: "關閉代查面板" }).click();
+    // The allow-list card, with a stand-in reader: Linux cannot see other programs.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("world:open-apps");
+      ipcMain.handle("world:open-apps", () => ({ supported: true, apps: ["chrome.exe", "code.exe"] }));
+    });
+    await page.reload();
+    const card = page.getByRole("region", { name: "白名單", exact: true });
+    const cardToggle = card.getByRole("button", { name: /白名單 · / });
+    await expect(cardToggle).toHaveText(/白名單 · 未設定/);
+    await expect(cardToggle).toHaveAttribute("aria-expanded", "false");
+    await page.locator(".app-guard-summary").getByRole("button", { name: "設定" }).click();
+    await expect(cardToggle).toHaveAttribute("aria-expanded", "true");
+    await expect(card.getByRole("checkbox")).toHaveCount(2);
+    await expect(card.getByRole("checkbox", { name: /^code/ })).not.toBeChecked();
+    await card.getByRole("checkbox", { name: /^code/ }).check();
+    await expect(cardToggle).toHaveText(/白名單 · 1 個/);
+    const savedApps = () => page.evaluate(() =>
+      JSON.parse(localStorage.getItem("companion-planet-v1")!).timerSettings.allowedApps);
+    expect(await savedApps()).toEqual(["code.exe"]);
+    await expect(card.getByRole("checkbox").first()).toHaveAccessibleName(/^code/);
+    await expect(card.getByRole("checkbox").first()).toBeChecked();
+    await expect(page.locator(".app-guard-summary")).toContainText("白名單：code");
+    await page.screenshot({ path: testInfo.outputPath("allow-list.png") });
+    await card.getByRole("checkbox", { name: /^code/ }).uncheck();
+    await expect.poll(savedApps).toEqual([]);
+    // The card steps aside while a panel uses the same corner.
+    await page.getByRole("button", { name: "和星雲仔說說話" }).click();
+    await expect(card).toHaveCount(0);
+    await page.getByRole("button", { name: "收合聊天" }).click();
+    await expect(card).toBeVisible();
+    // Settings keeps only the on/off switch.
+    await page.getByRole("button", { name: "星球鐘設定與紀錄" }).click();
+    const guardSetting = page.getByRole("group", { name: "應用白名單" });
+    await expect(guardSetting.getByRole("checkbox")).toHaveCount(1);
+    await expect(guardSetting.getByRole("checkbox", { name: "應用白名單" })).toBeChecked();
+    await page.getByRole("button", { name: "星球鐘設定與紀錄" }).click();
     await page.getByRole("button", { name: "星球鐘設定與紀錄" }).click();
     await expect(page.getByRole("region", { name: "計時設定與紀錄" })).toBeVisible();
     await page.getByRole("button", { name: "星球鐘設定與紀錄" }).click();
     await page.getByRole("button", { name: "繼續專注" }).click();
+    // Focus wandering off the allow-list pauses the timer and brings the pet out to ask.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.send("world:off-list", { exe: "game.exe" }));
+    const prompt = page.getByRole("alertdialog", { name: "星雲仔在問你" });
+    await expect(prompt).toBeVisible();
+    await expect(prompt).toContainText("game");
+    await expect(page.locator("main")).toHaveClass("app pet native-pet");
+    await expect(page.getByRole("button", { name: "繼續星球鐘", exact: true })).toBeVisible();
+    await expect(prompt.getByRole("button", { name: "把 game 加入白名單" })).toBeVisible();
+    await expect(prompt.getByRole("button", { name: "休息一下" })).toBeVisible();
+    await prompt.getByRole("button", { name: "繼續專注" }).click();
+    await expect(prompt).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "暫停星球鐘", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "返回星球" }).click();
     await page.getByRole("button", { name: "召喚桌寵" }).click();
     await expect(page.locator("main")).toHaveClass("app pet native-pet");
     expect(config.top).toBe(true);

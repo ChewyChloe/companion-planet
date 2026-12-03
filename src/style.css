@@ -1681,3 +1681,124 @@ button.chat-launch.control-tooltip {
   border-radius: 8px;
   font-size: 13px;
 }
+
+/* Focus app allow-list (desktop). */
+.app-guard-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 264px;
+  margin: -4px 0 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f7f6f9e0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.app-guard-summary span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-guard-summary button {
+  flex: none;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: underline;
+}
+.app-guard { padding: 0 0 4px; }
+.allow-list-card {
+  position: absolute;
+  right: max(40px, env(safe-area-inset-right));
+  bottom: calc(max(30px, env(safe-area-inset-bottom)) + 62px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: 240px;
+  z-index: 4;
+  pointer-events: none;
+}
+.allow-list-card > * { pointer-events: auto; }
+.allow-list-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid #ffffffe0;
+  border-radius: 999px;
+  background: #f7f6f9f0;
+  box-shadow: 0 6px 20px #67677d1f;
+  color: var(--ink);
+  font-size: 13px;
+}
+.allow-list-toggle .icon { width: 15px; height: 15px; }
+.allow-list-body {
+  width: 100%;
+  padding: 12px 12px 8px;
+  border: 1px solid #ffffffe0;
+  border-radius: 16px;
+  background: #f7f6f9f5;
+  box-shadow: 0 8px 28px #67677d26;
+  color: var(--ink);
+}
+.allow-list-heading { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.allow-list-heading button { min-width: 32px; min-height: 32px; padding: 6px; border: 0; background: none; }
+.allow-list-heading .icon { width: 16px; height: 16px; }
+.allow-list-hint { margin: 4px 0 6px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.allow-list-items {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.allow-list-items label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.allow-list-items label:hover { background: #e6e0ef; }
+.allow-list-items input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+.allow-list-items span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allow-list-items small { color: var(--muted); font-size: 10px; }
+.allow-list-note { padding: 8px 6px; color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) {
+  .allow-list-card { width: min(240px, calc(100vw - 32px)); right: 16px; }
+}
+.guard-prompt {
+  position: fixed;
+  left: 50%;
+  bottom: 110px;
+  transform: translateX(-50%);
+  width: min(340px, calc(100vw - 24px));
+  padding: 14px 16px;
+  border: 1px solid #ffffffe0;
+  border-radius: 16px;
+  background: #f7f6f9f8;
+  box-shadow: 0 8px 28px #67677d26;
+  color: var(--ink);
+  z-index: 12;
+}
+.guard-prompt p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; }
+.guard-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.guard-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.guard-actions .icon { width: 15px; height: 15px; }
+.pet .guard-prompt { top: 8px; bottom: auto; padding: 10px 12px; }
+.pet .guard-prompt p { margin-bottom: 8px; font-size: 12px; }
+.pet .guard-actions button { min-height: 30px; padding: 3px 9px; font-size: 12px; }

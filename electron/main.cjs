@@ -6,6 +6,8 @@ const { randomBytes } = require("node:crypto");
 const { existsSync } = require("node:fs");
 const path = require("node:path");
 const { createSearchKeyStore } = require("./search-key.cjs");
+const { createForegroundReader, exeName } = require("./foreground.cjs");
+const { createAppGuard, normalizeAllowed } = require("./app-guard.cjs");
 
 const productName = "同頻星球 Companion Planet";
 const shortcut = "Alt+Super+P";
@@ -16,7 +18,7 @@ const port = 3002; // Keep the renderer origin stable for existing localStorage.
 const devUrl = !app.isPackaged && process.env.COMPANION_DEV_URL ? new URL(process.env.COMPANION_DEV_URL) : null;
 const origin = devUrl ? devUrl.origin : `http://127.0.0.1:${port}`;
 const iconPath = path.join(__dirname, "../dist/icon.png");
-let window, server, tray, grab, planetBounds;
+let window, server, tray, grab, planetBounds, appGuard;
 const searchKeys = createSearchKeyStore({ safeStorage, directory: () => app.getPath("userData") });
 let mode = "planet";
 let quitting = false;
@@ -37,18 +39,23 @@ function keepVisible() {
   window.setBounds(fitToDisplay(bounds, screen.getDisplayMatching(bounds).workArea));
 }
 
-function showWindow() {
+// `focus: false` shows the window without taking keyboard focus from the user's program.
+function showWindow({ focus = true } = {}) {
   if (!window) return;
   if (window.isMinimized()) window.restore();
   keepVisible();
-  window.show();
-  window.focus();
+  if (focus) {
+    window.show();
+    window.focus();
+  } else {
+    window.showInactive();
+  }
 }
 
-function switchMode(next) {
+function switchMode(next, { focus = true } = {}) {
   if (!window || !["planet", "pet"].includes(next)) return;
   if (next === mode) {
-    showWindow();
+    showWindow({ focus });
     return;
   }
   grab = null;
@@ -75,7 +82,7 @@ function switchMode(next) {
   window.setResizable(!pet);
   window.setAlwaysOnTop(pet);
   window.webContents.send("world:mode", mode);
-  showWindow();
+  showWindow({ focus });
 }
 
 function hideWindow() {
@@ -145,6 +152,36 @@ async function connectRenderer(token) {
     }
     if (url.protocol !== "https:" && url.protocol !== "http:") return;
     void shell.openExternal(url.href).catch(() => {});
+  });
+  // Focus app allow-list (Windows): only program file names are read, in this process.
+  const reader = createForegroundReader();
+  appGuard = createAppGuard({
+    read: reader?.readForeground,
+    ownExe: exeName(process.execPath),
+    onOffList: ({ exe }) => {
+      if (!window || window.isDestroyed()) return;
+      window.webContents.send("world:off-list", { exe });
+      switchMode("pet", { focus: false });
+    },
+  });
+  ipcMain.on("world:app-guard", (event, active, allowed) => {
+    if (!trusted(event)) return;
+    if (active === true) {
+      appGuard.setAllowed(normalizeAllowed(allowed));
+      appGuard.arm();
+    } else {
+      appGuard.disarm();
+    }
+  });
+  ipcMain.handle("world:open-apps", (event) => {
+    if (!trusted(event)) return null;
+    if (!reader) return { supported: false, apps: [] };
+    try {
+      const own = exeName(process.execPath);
+      return { supported: true, apps: reader.listOpenApps().filter((exe) => exe !== own) };
+    } catch {
+      return { supported: true, apps: [] };
+    }
   });
   // Reports only whether a key is configured; the key itself never reaches the renderer.
   ipcMain.handle("world:search-key", (event, action, value) => {
@@ -251,6 +288,7 @@ else {
   });
   app.on("before-quit", () => {
     quitting = true;
+    appGuard?.disarm();
     tray?.destroy();
     server?.close();
   });

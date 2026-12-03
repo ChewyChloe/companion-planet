@@ -42,6 +42,8 @@ if ($LASTEXITCODE -ne 0) { Fail "vite build failed" }
 & npx electron-builder --win nsis --x64
 if ($LASTEXITCODE -ne 0) { Fail "electron-builder failed" }
 
+$koffi = Join-Path $Dest "release\win-unpacked\resources\app.asar.unpacked\node_modules\@koromix\koffi-win32-x64\win32_x64\koffi.node"
+if (-not (Test-Path $koffi)) { Fail "koffi Windows binary missing from the package (app allow-list needs it): $koffi" }
 $setup = Get-ChildItem (Join-Path $Dest "release") -Filter "Companion-Planet-Setup-*.exe" | Select-Object -First 1
 if (-not $setup) { Fail "installer not produced" }
 if ($setup.Length -lt 50MB) { Fail "installer is only $($setup.Length) bytes; the payload is missing" }
