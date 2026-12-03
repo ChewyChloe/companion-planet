@@ -10,3 +10,5 @@ services:
         value: 24.22.3
       - key: WEB_ORIGINS
         sync: false
+      - key: SEARCH_API_KEY
+        sync: false

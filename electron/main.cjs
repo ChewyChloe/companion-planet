@@ -1,19 +1,23 @@
 const {
   app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage,
-  screen, shell, Tray,
+  safeStorage, screen, shell, Tray,
 } = require("electron");
 const { randomBytes } = require("node:crypto");
 const { existsSync } = require("node:fs");
 const path = require("node:path");
+const { createSearchKeyStore } = require("./search-key.cjs");
 
 const productName = "同頻星球 Companion Planet";
 const shortcut = "Alt+Super+P";
 // Keep existing packaged profiles when the display name changes.
 if (app.isPackaged) app.setPath("userData", path.join(app.getPath("appData"), "同頻星球"));
 const port = 3002; // Keep the renderer origin stable for existing localStorage.
-const origin = `http://127.0.0.1:${port}`;
+// Development only: load the WSL Vite dev server for hot reload. Never used by the installed app.
+const devUrl = !app.isPackaged && process.env.COMPANION_DEV_URL ? new URL(process.env.COMPANION_DEV_URL) : null;
+const origin = devUrl ? devUrl.origin : `http://127.0.0.1:${port}`;
 const iconPath = path.join(__dirname, "../dist/icon.png");
 let window, server, tray, grab, planetBounds;
+const searchKeys = createSearchKeyStore({ safeStorage, directory: () => app.getPath("userData") });
 let mode = "planet";
 let quitting = false;
 
@@ -114,13 +118,6 @@ async function connectRenderer(token) {
   ipcMain.handle("world:mode", (event, next) => {
     if (trusted(event)) switchMode(next);
   });
-  ipcMain.on("world:google-search", (event, query) => {
-    if (!trusted(event) || mode !== "planet" || typeof query !== "string" ||
-      query.length > 200 || !query.trim()) return;
-    const url = new URL("https://www.google.com/search");
-    url.searchParams.set("q", query.trim());
-    void shell.openExternal(url.href).catch(() => {});
-  });
   ipcMain.on("world:grab", (event, action) => {
     if (!trusted(event) || mode !== "pet") return;
     if (action === "end") {
@@ -136,6 +133,28 @@ async function connectRenderer(token) {
       const bounds = fitToDisplay({ x: cursor.x - grab.x, y: cursor.y - grab.y, width, height }, area);
       window.setPosition(bounds.x, bounds.y);
     }
+  });
+  // Search results' sources may be opened in the user's browser from any mode.
+  ipcMain.on("world:open-external", (event, href) => {
+    if (!trusted(event) || typeof href !== "string" || href.length > 2000) return;
+    let url;
+    try {
+      url = new URL(href);
+    } catch {
+      return;
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return;
+    void shell.openExternal(url.href).catch(() => {});
+  });
+  // Reports only whether a key is configured; the key itself never reaches the renderer.
+  ipcMain.handle("world:search-key", (event, action, value) => {
+    if (!trusted(event)) return null;
+    // Development against the WSL server: that server reads SEARCH_API_KEY from its own .env.
+    if (devUrl) return { configured: false, managed: "env", saved: false };
+    let saved = false;
+    if (action === "save") saved = searchKeys.saveKey(value);
+    else if (action === "clear") saved = searchKeys.clearKey();
+    return { configured: searchKeys.hasKey(), managed: "app", saved };
   });
   ipcMain.on("world:hide", (event) => {
     if (trusted(event)) hideWindow();
@@ -172,8 +191,13 @@ async function startDesktop() {
     if (existsSync(envFile)) process.loadEnvFile(envFile);
   }
   const token = randomBytes(32).toString("hex");
-  const { startServer } = await import("../server/index.js");
-  server = await startServer({ port, staticFiles: true, desktopToken: token, enableProvider: !app.isPackaged });
+  if (!devUrl) {
+    const { startServer } = await import("../server/index.js");
+    server = await startServer({
+      port, staticFiles: true, desktopToken: token, enableProvider: !app.isPackaged,
+      searchKey: () => searchKeys.readKey() || process.env.SEARCH_API_KEY || "",
+    });
+  }
   if (process.platform === "win32") app.setAppUserModelId("tw.companionplanet.app");
   window = new BrowserWindow({
     ...require("./window-options.cjs")(path.join(__dirname, "preload.cjs")),
@@ -192,7 +216,7 @@ async function startDesktop() {
   screen.on("display-removed", keepVisible);
   screen.on("display-metrics-changed", keepVisible);
   await connectRenderer(token);
-  await window.loadURL(origin);
+  await window.loadURL(devUrl ? devUrl.href : origin);
   showWindow();
 
   let shortcutReady = false;

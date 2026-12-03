@@ -15,7 +15,17 @@
 - 拖曳角色可移動視窗。桌寵平常只顯示角色、鬧鐘星球與操作按鈕。鬧鐘外環會緩慢轉動，指針跟隨星球鐘，暫停時會停在當前位置。點擊角色可互動，也能從下方按鈕聊天、切換角色或返回星球。兩種模式共用星球鐘與角色狀態。
 - 關閉視窗會收進系統匣。若系統匣不可用，視窗會最小化。要結束程式，請從系統匣選擇「退出」或在桌寵模式按「退出應用程式」。
 - 星球鐘設定、專注紀錄與角色偏好保存在目前 Windows 帳號的本機資料中。
-- 離線可使用星球場景、桌寵、星球鐘、環境音與內建陪伴聊天。搜尋需要網路，桌面版會用系統預設瀏覽器開啟 Google 結果。正式安裝包使用內建聊天，不含 AI 服務金鑰。
+- 離線可使用星球場景、桌寵、星球鐘、環境音與內建陪伴聊天。正式安裝包使用內建聊天，不含 AI 服務金鑰。
+
+## 桌寵代查
+
+想查資料時不必打開瀏覽器：在星球畫面或桌寵模式按「桌寵代查」（放大鏡），或在搜尋星球輸入問題，桌寵會替你搜尋，整理出簡答並附上來源。來源和「用 Google 開啟」隨時都能點，會用系統預設瀏覽器開啟。
+
+- **搜尋金鑰**：代查使用 [Tavily](https://tavily.com) 搜尋 API，免費方案每月 1,000 次，不需信用卡。申請後在「星球鐘設定與紀錄 → 搜尋金鑰（Tavily）」貼上即可。金鑰以 Windows 的系統加密（Electron safeStorage）存在這台電腦，畫面不會再顯示它，安裝檔也不包含任何金鑰。
+- **沒有金鑰、額度用完或離線**時，問題會存進「待查清單」，之後可在清單按「再查一次」。
+- **簡答**：開發環境設定了 `LLM_API_KEY` 時，由該模型依搜尋摘錄整理（標示「AI 整理（可能有誤）」）；否則使用 Tavily 附的簡答（標示「搜尋摘要」）。
+- **待查清單**保存查過與還沒查的問題（最多 50 件），可從星球鐘設定的「查看」打開；專注結束、開始休息時，若這段專注中問過問題，桌寵會主動列出。
+- **隱私**：問題內容會送到 Tavily；有設定 LLM 時，問題與搜尋摘錄也會送到該模型供應商。清單只存在本機。
 
 ## 網頁體驗
 
@@ -34,6 +44,8 @@ npm run desktop
 npm run package:win
 ```
 
-安裝檔輸出到 `release/`。建置 Windows 安裝程式需先下載 Electron 與 NSIS 工具。Linux 跨平台打包另需 Wine，electron-builder 可下載設定的 Wine 工具鏈。Windows 原生驗收應確認安裝與解除安裝、兩種捷徑、系統匣、跨程式快捷鍵、置頂透明效果，以及重新開啟後的偏好與專注紀錄。
+安裝檔輸出到 `release/`。建置 Windows 安裝程式需先下載 Electron 與 NSIS 工具。請在 Windows 上執行 `npm run package:win`；electron-builder 下載的 Linux Wine 工具鏈缺少 Windows 端 DLL，無法產生 NSIS 安裝檔。在 WSL 開發時可改用 `npm run package:win:wsl`：它會把專案（不含原始美術檔）複製到 `%LOCALAPPDATA%\companion-planet-build`，用 Windows 的 Node 打包，再把安裝檔放回 `release/`。Windows 原生驗收應確認安裝與解除安裝、兩種捷徑、系統匣、跨程式快捷鍵、置頂透明效果，以及重新開啟後的偏好與專注紀錄。
 
-使用 `npm run dev` 啟動本機網站，再開啟 `http://localhost:5173`。正式網站可用 `npm run build` 和 `npm start` 啟動。網站或桌面開發環境可在後端設定 `LLM_API_KEY`、`LLM_BASE_URL` 和 `LLM_MODEL`。模型服務失敗時會使用本機備援台詞。
+在 WSL 開發桌面版可用 `npm run dev:win`：WSL 執行 Vite 開發伺服器，Windows 端的 Electron 載入它，系統匣、快捷鍵與透明視窗等 Windows 功能可直接測試。需先執行過一次 `npm run package:win:wsl` 以準備 Windows 端套件。修改 `src/` 會即時熱更新；修改 `electron/`、`server/`、`shared/` 會自動同步並重啟 Electron。此模式的 API 由 WSL 端提供，代查會使用 WSL `.env` 的 `SEARCH_API_KEY`，設定面板因此只顯示「開發模式：使用 .env」。開發版與安裝版的本機資料各自獨立；若安裝版正在執行，開發版的 Alt + Win + P 會註冊失敗，但仍可用畫面上的按鈕。
+
+使用 `npm run dev` 啟動本機網站，再開啟 `http://localhost:5173`。正式網站可用 `npm run build` 和 `npm start` 啟動。網站或桌面開發環境可在後端設定 `LLM_API_KEY`、`LLM_BASE_URL` 和 `LLM_MODEL`。模型服務失敗時會使用本機備援台詞。代查使用後端的 `SEARCH_API_KEY`（Tavily）；公開網站設定此金鑰時，所有訪客會共用同一份額度（每個 IP 每分鐘最多 20 次請求）。

@@ -1579,3 +1579,105 @@ button.chat-launch.control-tooltip {
   .time-input, .time-display { width: 4.7ch; }
   .timer-stage { left: 10px; font-size: 11px; }
 }
+
+/* Companion search: answers and sources, and the record of what was asked. */
+.pomodoro-deferred {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 41px;
+  padding-inline: 7px 5px;
+}
+.pomodoro-deferred .icon { width: 18px; height: 18px; }
+.pomodoro-deferred .clock-pill { margin-left: auto; min-height: 27px; }
+.defer-panel .chat-heading > div { flex: 1; min-width: 0; }
+.chat-heading .defer-switch {
+  min-width: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.defer-item {
+  padding: 10px 12px;
+  margin: 10px 0;
+  border-radius: 12px;
+  background: #e6e0ef;
+  overflow-wrap: anywhere;
+}
+.defer-text { margin: 0; line-height: 1.6; font-weight: 600; }
+.search-answer {
+  margin: 6px 0 0;
+  padding: 7px 9px;
+  border-radius: 9px;
+  background: #f7f6f9;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.search-answer small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+}
+.search-pending {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.search-sources {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.search-source {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid #d6cfe2;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.search-source > div { flex: 1; min-width: 0; }
+.search-source-title { display: block; color: var(--ink); }
+.search-source small { color: var(--muted); font-size: 10px; }
+.search-source p { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+.search-source button {
+  flex: none;
+  min-height: 28px;
+  padding: 2px 10px;
+  font-size: 12px;
+  background: #f7f6f9;
+}
+.defer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+.defer-actions button {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+  gap: 4px;
+  background: #f7f6f9;
+}
+.defer-actions .icon { width: 15px; height: 15px; }
+.pet .defer-item { font-size: 12px; padding: 8px 10px; }
+.search-key { padding: 6px 7px; }
+.search-key-heading { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.search-key-heading .icon { width: 18px; height: 18px; }
+.search-key-heading small { margin-left: auto; color: var(--muted); font-size: 12px; }
+.search-key form { display: flex; gap: 6px; margin-top: 8px; }
+.search-key input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}

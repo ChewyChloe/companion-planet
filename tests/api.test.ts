@@ -1,6 +1,7 @@
 import { it, expect } from "vitest";
 import { fallbackLines } from "../shared/fallback-lines.js";
 import { startServer } from "../server/index.js";
+import { Response as UndiciResponse } from "undici";
 it("serves mock chat; rejects unsafe origin and invalid payloads", async () => {
   const server = await startServer({ port: 0 });
   const address = server.address() as { port: number };
@@ -69,6 +70,65 @@ it("restricts the desktop loopback service and supports offline chat", async () 
       body: JSON.stringify({ message: "今天好累", phase: "idle", hour: 12 }),
     });
     expect(await reply.json()).toMatchObject({ provider: "mock", intent: "tired" });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it("companion search: no key saves for later, validates input, answers safety locally", async () => {
+  let calls = 0;
+  const server = await startServer({
+    port: 0, enableProvider: false, searchKey: () => "",
+    searchFetcher: async () => { calls++; throw new Error("must not be called"); },
+  });
+  const root = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const ask = (query: unknown) => fetch(root + "/api/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: root },
+    body: JSON.stringify({ query }),
+  });
+  try {
+    expect(await (await ask("導數的定義")).json()).toEqual({ status: "unavailable", reason: "no_key" });
+    expect((await ask("x".repeat(201))).status).toBe(400);
+    expect((await ask("  ")).status).toBe(400);
+    expect((await ask(42)).status).toBe(400);
+    const safety = await (await ask("我現在有危險")).json();
+    expect(safety.status).toBe("safety");
+    expect(safety.answer).toMatch(/110|119/);
+    expect(calls).toBe(0);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it("companion search returns the search engine's answer and sources when no model is set", async () => {
+  const requests: { url: string; body: any; auth: string }[] = [];
+  const server = await startServer({
+    port: 0, enableProvider: false, searchKey: () => "tvly-test",
+    searchFetcher: async (url: string, init: any) => {
+      requests.push({ url, body: JSON.parse(init.body), auth: init.headers.Authorization });
+      return new UndiciResponse(JSON.stringify({
+        answer: "導數是瞬時變化率。",
+        results: [
+          { title: "導數 - 維基百科", url: "https://zh.wikipedia.org/wiki/導數", content: "在微積分中，導數…", score: .9 },
+          { title: "bad", url: "javascript:alert(1)", content: "x" },
+        ],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    },
+  });
+  const root = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    const result = await (await fetch(root + "/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: root },
+      body: JSON.stringify({ query: " 導數的定義 " }),
+    })).json();
+    expect(result).toMatchObject({ status: "ok", answer: "導數是瞬時變化率。", answerBy: "search" });
+    expect(result.sources).toHaveLength(1);
+    expect(result.sources[0].url).toMatch(/^https:\/\/zh\.wikipedia\.org\//);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ url: "https://api.tavily.com/search", auth: "Bearer tvly-test" });
+    expect(requests[0].body).toMatchObject({ query: "導數的定義", search_depth: "basic", max_results: 5 });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

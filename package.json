@@ -8,6 +8,7 @@
     "dev": "concurrently -k -n api,web \"npm:dev:api\" \"npm:dev:web\"",
     "dev:web": "vite --host 0.0.0.0",
     "dev:api": "node --env-file-if-exists=.env server/index.js",
+    "dev:win": "node scripts/dev-win.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "build": "npm run typecheck && vite build",
@@ -16,6 +17,7 @@
     "test:electron": "playwright test --config=playwright.electron.config.ts",
     "desktop": "npm run build && electron .",
     "package:win": "npm run build && electron-builder --win nsis --x64",
+    "package:win:wsl": "bash scripts/package-win-from-wsl.sh",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm ls --depth=0",
     "package:win:portable": "npm run build && electron-builder --win zip --x64",
     "start": "node --env-file-if-exists=.env server/web.js",
@@ -62,8 +64,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "three": "^0.181.0",
-    "zustand": "^5.0.8",
-    "undici": "^7.16.0"
+    "undici": "^7.16.0",
+    "zustand": "^5.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

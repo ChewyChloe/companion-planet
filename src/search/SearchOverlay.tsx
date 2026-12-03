@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { SearchPlanetState } from "./useSearchPlanetState";
-import { googleSearchUrl, openSearchWindow } from "./open-search-window";
 import "./search.css";
 
-export function SearchOverlay({ state, trigger, dialog }: {
+/** The search planet's prompt: the query goes to the companion, who looks it up instead of a browser. */
+export function SearchOverlay({ state, trigger, dialog, onAsk }: {
   state: SearchPlanetState;
   trigger: RefObject<HTMLButtonElement | null>;
   dialog: RefObject<HTMLDivElement | null>;
+  onAsk: (query: string) => void;
 }) {
   const { phase, close } = state;
   const [query, setQuery] = useState("");
-  const [blockedUrl, setBlockedUrl] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const involved = useRef(false);
@@ -28,7 +28,6 @@ export function SearchOverlay({ state, trigger, dialog }: {
     if (phase === "closed" && involved.current) {
       involved.current = false;
       setQuery("");
-      setBlockedUrl("");
       trigger.current?.focus({ preventScroll: true });
     }
   }, [phase, trigger, dialog]);
@@ -69,33 +68,21 @@ export function SearchOverlay({ state, trigger, dialog }: {
         <button className="search-planet-close" type="button" aria-label="關閉搜尋星球" onClick={close}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
         </button>
-        <form className="search-planet-form" action="https://www.google.com/search" method="get"
-          target="_blank" rel="noopener noreferrer" onSubmit={(event) => {
-            if (composing.current || !query.trim()) {
-              event.preventDefault();
-            } else if (window.desktop) {
-              event.preventDefault();
-              window.desktop.searchGoogle(query.trim());
-            } else if (window.matchMedia("(pointer: fine)").matches) {
-              event.preventDefault();
-              const url = googleSearchUrl(query.trim());
-              setBlockedUrl(openSearchWindow(url) ? "" : url);
-            }
-          }}>
-          <input ref={input} type="search" name="q" aria-label="Google 搜尋關鍵字" placeholder="搜尋"
+        <form className="search-planet-form" onSubmit={(event) => {
+          event.preventDefault();
+          const text = query.trim();
+          if (composing.current || !text) return;
+          close();
+          onAsk(text);
+        }}>
+          <input ref={input} type="search" name="q" aria-label="想請桌寵查的事" placeholder="想查什麼？交給桌寵"
             value={query} maxLength={200} autoComplete="off" onChange={(event) => setQuery(event.currentTarget.value)}
             onCompositionStart={() => { composing.current = true; }}
             onCompositionEnd={() => { composing.current = false; }}
             onKeyDown={(event) => { if (event.key === "Enter" && event.nativeEvent.isComposing) event.preventDefault(); }}
           />
-          <button type="submit" aria-label="搜尋 Google" disabled={!query.trim()} />
+          <button type="submit" aria-label="交給桌寵查" disabled={!query.trim()} />
         </form>
-        {blockedUrl && (
-          <div className="search-window-fallback">
-            <span role="status">瀏覽器阻擋了搜尋視窗</span>
-            <a href={blockedUrl} target="_blank" rel="noopener noreferrer">在 Google 查看結果</a>
-          </div>
-        )}
       </div>
     </div>
   );
