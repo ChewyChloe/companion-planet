@@ -2,6 +2,16 @@
 
 同頻星球是可以探索的 3D 專注空間。用星球鐘安排專注和休息，讓星雲仔或其他角色陪你讀書，也可以探索不同的星球、聽環境音或聊幾句。
 
+## 畫面預覽
+
+**星球場景與專注計時**
+
+![同頻星球畫面：星雲仔、B612 場景與左上角的 25 分鐘星球鐘](artifacts/world-color/production/desktop-b612-day.png)
+
+**Windows 桌寵**
+
+![Windows 桌寵：星雲仔、星球鐘與底部操作列](artifacts/desktop-pet.png)
+
 ## 安裝 Windows 桌面版
 
 1. 取得 `Companion-Planet-Setup-0.1.0-x64.exe`。這是 Windows 10／11 64 位元的安裝程式。
